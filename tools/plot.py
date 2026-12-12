@@ -18,12 +18,12 @@ def load(path):
     return rows
 
 runs = {}
-for p in sorted(glob.glob("results/*.json")):
+for p in sorted(glob.glob("analysis/results/*.json")):
     rows = load(p)
     if rows:
         runs[os.path.basename(p)[:-5]] = rows
 
-os.makedirs("plots", exist_ok=True)
+os.makedirs("analysis/plots", exist_ok=True)
 
 # 1) Syscall-uri pe secundă în timp
 fig, ax = plt.subplots(figsize=(10, 5))
@@ -35,7 +35,7 @@ ax.set_yscale("log")
 ax.set_title("Syscall-uri în timp")
 ax.legend(fontsize=6)
 fig.tight_layout()
-fig.savefig("plots/syscalls_over_time.png", dpi=130)
+fig.savefig("analysis/plots/syscalls_over_time.png", dpi=130)
 
 # 2) Histograma duratelor, per workload
 for w in ["market-data", "cpu-intensive", "io-intensive"]:
@@ -56,7 +56,7 @@ for w in ["market-data", "cpu-intensive", "io-intensive"]:
     ax.set_title(f"Histograma duratelor: {w}")
     ax.legend(fontsize=7)
     fig.tight_layout()
-    fig.savefig(f"plots/hist_{w}.png", dpi=130)
+    fig.savefig(f"analysis/plots/hist_{w}.png", dpi=130)
 
 # 3) Total syscall-uri pe rulare
 fig, ax = plt.subplots(figsize=(10, 6))
@@ -67,6 +67,6 @@ ax.set_xscale("log")
 ax.set_xlabel("total syscall-uri")
 ax.set_title("Total syscall-uri per rulare")
 fig.tight_layout()
-fig.savefig("plots/totals.png", dpi=130)
+fig.savefig("analysis/plots/totals.png", dpi=130)
 
-print("Gata:", ", ".join(sorted(os.listdir("plots"))))
+print("Gata:", ", ".join(sorted(os.listdir("analysis/plots"))))
