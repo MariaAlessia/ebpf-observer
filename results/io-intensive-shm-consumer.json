@@ -1,0 +1,11 @@
+{"timestamp":1797082643,"pid":28052,"syscall_count":1864,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,1029,510,324,1]}
+{"timestamp":1797082644,"pid":28052,"syscall_count":2923,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,1902,943,77,1]}
+{"timestamp":1797082645,"pid":28052,"syscall_count":2888,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,1896,863,129,0]}
+{"timestamp":1797082646,"pid":28052,"syscall_count":2965,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,1957,928,80,0]}
+{"timestamp":1797082647,"pid":28052,"syscall_count":2988,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,1975,939,74,0]}
+{"timestamp":1797082648,"pid":28052,"syscall_count":3074,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,2035,974,65,0]}
+{"timestamp":1797082649,"pid":28052,"syscall_count":3061,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,2017,977,67,0]}
+{"timestamp":1797082650,"pid":28052,"syscall_count":2901,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,1878,954,68,1]}
+{"timestamp":1797082651,"pid":28052,"syscall_count":3009,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,1952,975,82,0]}
+{"timestamp":1797082652,"pid":28052,"syscall_count":2839,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,1790,837,212,0]}
+{"timestamp":1797082653,"pid":28052,"syscall_count":1034,"syscall_errors":0,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[0,646,370,18,0]}
