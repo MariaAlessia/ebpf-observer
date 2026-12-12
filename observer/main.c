@@ -47,6 +47,8 @@ static void stats_add(struct syscall_stats *dst,
 	dst->errors += src->errors;
 	dst->unmatched_exits += src->unmatched_exits;
 	dst->start_failures += src->start_failures;
+	for (b = 0; b < SCHED_METRIC_COUNT; b++)
+        dst->scheduler[b] += src->scheduler[b];
 }
 
 static void stats_sub(struct syscall_stats *dst,
@@ -63,6 +65,8 @@ static void stats_sub(struct syscall_stats *dst,
 	dst->errors -= src->errors;
 	dst->unmatched_exits -= src->unmatched_exits;
 	dst->start_failures -= src->start_failures;
+	for (b = 0; b < SCHED_METRIC_COUNT; b++)
+        dst->scheduler[b] -= src->scheduler[b];
 }
 
 static int read_totals(const struct bpf_map *map, struct syscall_stats *percpu,
@@ -101,8 +105,38 @@ static int read_totals(const struct bpf_map *map, struct syscall_stats *percpu,
 
 	return 0;
 }
+static __u64 monotonic_ns(void)
+{
+    struct timespec now;
 
-static void print_sample(pid_t pid, const struct syscall_stats *s)
+    if (clock_gettime(CLOCK_MONOTONIC, &now))
+        return 0;
+
+    return (__u64)now.tv_sec * 1000000000ULL + (__u64)now.tv_nsec;
+}
+
+static void print_scheduler_sample(const struct syscall_stats *delta,
+                                   const struct syscall_stats *total,
+                                   __u64 interval_ns)
+{
+    const __u64 *m = delta->scheduler;
+    double utilization = interval_ns ? 100.0 * m[SCHED_CPU_NS] / interval_ns : 0.0;
+    double runnable = m[SCHED_OFF_RUNNABLE_NS] / 1000000.0;
+    double blocked = m[SCHED_OFF_BLOCKED_NS] / 1000000.0;
+    double unknown = m[SCHED_OFF_UNKNOWN_NS] / 1000000.0;
+
+    printf(",\"cpu_time_ms\":%.3f", total->scheduler[SCHED_CPU_NS] / 1000000.0);
+    printf(",\"cpu_percent\":%.3f", utilization);
+    printf(",\"context_switches\":%llu", (unsigned long long)m[SCHED_SWITCHES]);
+    printf(",\"cpu_migrations\":%llu", (unsigned long long)m[SCHED_MIGRATIONS]);
+    printf(",\"runnable_delay_ms\":%.3f", m[SCHED_RUNNABLE_NS] / 1000000.0);
+    printf(",\"off_cpu_time_ms\":%.3f", runnable + blocked + unknown);
+    printf(",\"off_cpu_runnable_ms\":%.3f", runnable);
+    printf(",\"off_cpu_blocked_ms\":%.3f", blocked);
+    printf(",\"off_cpu_unclassified_ms\":%.3f", unknown);
+}
+static void print_sample(pid_t pid, const struct syscall_stats *s,
+                         const struct syscall_stats *total, __u64 interval_ns)
 {
 	unsigned long long calls = 0;
 	int b;
@@ -121,7 +155,9 @@ static void print_sample(pid_t pid, const struct syscall_stats *s)
 	for (b = 0; b < SYSCALL_HIST_BUCKETS; b++)
 		printf("%s%llu", b ? "," : "",
 			   (unsigned long long)s->duration_hist[b]);
-	printf("]}\n");
+	printf("]");
+    print_scheduler_sample(s, total, interval_ns);
+    printf("}\n");
 	fflush(stdout);
 }
 
@@ -130,6 +166,7 @@ int main(int argc, char **argv)
 	struct syscall_stats prev = {0}, cur, delta;
 	struct syscall_stats *percpu = NULL;
 	struct observer_bpf *skel = NULL;
+	__u64 prev_mono, cur_mono;
 	int ret = 1;
 	int ncpus;
 	pid_t pid;
@@ -172,7 +209,7 @@ int main(int argc, char **argv)
 	signal(SIGINT, on_signal);
 	signal(SIGTERM, on_signal);
 	fprintf(stderr, "Watching PID %d; Ctrl-C to stop.\n", pid);
-
+	prev_mono = monotonic_ns();
 	while (!stopping) {
 		sleep(SAMPLE_INTERVAL_SEC);
 		if (stopping)
@@ -187,7 +224,10 @@ int main(int argc, char **argv)
 		delta = cur;
 		stats_sub(&delta, &prev);
 		prev = cur;
-		print_sample(pid, &delta);
+		        cur_mono = monotonic_ns();
+        print_sample(pid, &delta, &cur,
+                     prev_mono && cur_mono > prev_mono ? cur_mono - prev_mono : 0);
+        prev_mono = cur_mono;
 	}
 	ret = 0;
 

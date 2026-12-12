@@ -1,5 +1,7 @@
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
+#include <bpf/bpf_core_read.h>
+#include <bpf/bpf_tracing.h>
 #include "observer.h"
 
 #define NSEC_PER_USEC 1000ULL
@@ -166,4 +168,136 @@ int on_thread_exit(void *ctx)
 	}
 	//incheie handlerul eBPF
 	return 0;
+}
+struct scheduler_state {
+    __u64 running_since;
+    __u64 off_since;
+    __u64 runnable_since;
+};
+
+/* Starea e per thread si ramane cu el cand se muta pe alt CPU */
+struct {
+    __uint(type, BPF_MAP_TYPE_TASK_STORAGE);
+    __uint(map_flags, BPF_F_NO_PREALLOC);
+    __type(key, int);
+    __type(value, struct scheduler_state);
+} scheduler_tasks SEC(".maps");
+
+static __always_inline bool is_target_task(struct task_struct *task)
+{
+    return target_tgid && (__u32)BPF_CORE_READ(task, tgid) == target_tgid;
+}
+
+static __always_inline struct scheduler_state *
+scheduler_state_for(struct task_struct *task)
+{
+    return bpf_task_storage_get(&scheduler_tasks, task, 0,
+                                BPF_LOCAL_STORAGE_GET_F_CREATE);
+}
+
+SEC("tp_btf/sched_switch")
+int BPF_PROG(on_scheduler_switch, bool preempt, struct task_struct *prev,
+             struct task_struct *next, unsigned int prev_state)
+{
+    bool prev_is_target = is_target_task(prev);
+    bool next_is_target = is_target_task(next);
+    struct scheduler_state *state;
+    struct syscall_stats *s;
+    __u64 now, runnable, off, wake;
+
+    if (!prev_is_target && !next_is_target)
+        return 0;
+
+    s = this_cpu_stats();
+    if (!s)
+        return 0;
+
+    now = bpf_ktime_get_ns();
+
+    if (prev_is_target) {
+        // thread-ul iese de pe CPU, adun timpul cat a rulat
+        s->scheduler[SCHED_SWITCHES]++;
+        state = scheduler_state_for(prev);
+        if (state) {
+            if (state->running_since && now >= state->running_since)
+                s->scheduler[SCHED_CPU_NS] += now - state->running_since;
+
+            state->running_since = 0;
+            state->off_since = now;
+
+            // daca a fost preemptat sau e TASK_RUNNING, asteapta deja un CPU
+            state->runnable_since = (preempt || prev_state == 0) ? now : 0;
+        }
+    }
+
+    if (next_is_target) {
+        state = scheduler_state_for(next);
+        if (!state)
+            return 0;
+
+        // thread-ul intra pe CPU, vad cat a asteptat de cand a devenit runnable
+        wake = state->runnable_since;
+        if (wake && now >= wake)
+            s->scheduler[SCHED_RUNNABLE_NS] += now - wake;
+
+        if (state->off_since && now >= state->off_since) {
+            off = now - state->off_since;
+            if (wake && wake >= state->off_since && now >= wake) {
+                runnable = now - wake;
+                s->scheduler[SCHED_OFF_RUNNABLE_NS] += runnable;
+                s->scheduler[SCHED_OFF_BLOCKED_NS] += off - runnable;
+            } else {
+                // fara timestamp de wakeup, nu stim cum sa impartim timpul
+                s->scheduler[SCHED_OFF_UNKNOWN_NS] += off;
+            }
+        }
+
+        state->off_since = 0;
+        state->runnable_since = 0;
+        state->running_since = now;
+    }
+
+    return 0;
+}
+
+static __always_inline int record_wakeup(struct task_struct *task)
+{
+    struct scheduler_state *state;
+
+    if (!is_target_task(task))
+        return 0;
+
+    state = scheduler_state_for(task);
+    if (state && !state->runnable_since)
+        state->runnable_since = bpf_ktime_get_ns();
+
+    return 0;
+}
+
+SEC("tp_btf/sched_wakeup")
+int BPF_PROG(on_scheduler_wakeup, struct task_struct *task)
+{
+    return record_wakeup(task);
+}
+
+SEC("tp_btf/sched_wakeup_new")
+int BPF_PROG(on_scheduler_wakeup_new, struct task_struct *task)
+{
+    return record_wakeup(task);
+}
+
+SEC("tp_btf/sched_migrate_task")
+int BPF_PROG(on_scheduler_migrate, struct task_struct *task, int dest_cpu)
+{
+    struct syscall_stats *s;
+
+    (void)dest_cpu;
+    if (!is_target_task(task))
+        return 0;
+
+    s = this_cpu_stats();
+    if (s)
+        s->scheduler[SCHED_MIGRATIONS]++;
+
+    return 0;
 }
