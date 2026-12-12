@@ -55,12 +55,14 @@ static void stats_sub(struct syscall_stats *dst,
 	/* TODO 5: dst -= src, field by field (see stats_add()). */
 	//(void)dst;
 	//(void)src;
+	// dst porneste ca o copie a totalului curent, src e totalul anterior
 	int b;
-    for (b = 0; b < SYSCALL_HIST_BUCKETS; b++)
-        dst->duration_hist[b] -= src->duration_hist[b];
-    dst->errors -= src->errors;
-    dst->unmatched_exits -= src->unmatched_exits;
-    dst->start_failures -= src->start_failures;
+	// scad separat fiecare bucket ca sa vad cate apeluri noi am in interval
+	for (b = 0; b < SYSCALL_HIST_BUCKETS; b++) dst->duration_hist[b] -= src->duration_hist[b];
+	// fac la fel pt erori, iesiri fara timestamp si salvari esuate
+	dst->errors -= src->errors;
+	dst->unmatched_exits -= src->unmatched_exits;
+	dst->start_failures -= src->start_failures;
 }
 
 static int read_totals(const struct bpf_map *map, struct syscall_stats *percpu,
@@ -82,15 +84,21 @@ static int read_totals(const struct bpf_map *map, struct syscall_stats *percpu,
 	// (void)err;
 	// (void)stats_add;
 	// memset(total, 0, sizeof(*total));
-	err = bpf_map__lookup_elem(map, &zero, sizeof(zero), percpu,
-                              (size_t)ncpus * sizeof(*percpu), 0);
-    if (err)
-        return err;
+	// cheia 0 e singura din mapa stats
+	// la cheia asta avem o structura de stats pt fiecare CPU
+	// percpu e bufferul in care primesc toate structurile la un singur lookup
+	err = bpf_map__lookup_elem(map, &zero, sizeof(zero), percpu, (size_t)ncpus * sizeof(*percpu), 0);
+	// daca citirea esueaza, trimit eroarea inapoi in main
+	if (err)
+		return err;
 
-    memset(total, 0, sizeof(*total));
+	// pornesc totalul de la 0 la fiecare citire
+	memset(total, 0, sizeof(*total));
 
-    for (cpu = 0; cpu < ncpus; cpu++)
-        stats_add(total, &percpu[cpu]);
+	// adun in total histograma si contoarele de pe fiecare CPU
+	for (cpu = 0; cpu < ncpus; cpu++)
+		stats_add(total, &percpu[cpu]);
+
 	return 0;
 }
 
