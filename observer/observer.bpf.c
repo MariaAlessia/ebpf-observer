@@ -46,7 +46,7 @@ static __always_inline __u32 duration_bucket(__u64 ns)
 	//sub 10 microsec
 	if (ns < 10 * NSEC_PER_USEC)
 		return 0;
-	//de la 1 mircosec pana sub 100microsec
+	//de la 10 mircosec pana sub 100microsec
 	if (ns < 100 * NSEC_PER_USEC)
 		return 1;
 	//de la 100microsec pana sub 1ms
